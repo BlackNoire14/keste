@@ -1,0 +1,9 @@
+# Публикуется только сам сайт; дипломные документы, exe и скриншоты остаются локально
+/*
+!/.gitignore
+!/.gitattributes
+!/.nojekyll
+!/index.html
+!/css/
+!/js/
+!/vendor/
