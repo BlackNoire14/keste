@@ -157,7 +157,18 @@
     groups[0].sort();
     return groups;
   };
-  K.wordCaption = function (w, lang) {
+  const FN = {
+    COUNT: T('how many rows', 'неше жол', 'сколько строк'), SUM: T('add up', 'қосу', 'сложить'),
+    AVG: T('average', 'орташа', 'среднее'), MIN: T('smallest', 'ең кішісі', 'самое маленькое'), MAX: T('biggest', 'ең үлкені', 'самое большое')
+  };
+  K.wordCaption = function (w, lang, aliases) {
+    const f = w.match(/^([A-Z]+)\((.*)\)$/);
+    if (f && FN[f[1]]) return pick(FN[f[1]], lang) + (COLS[f[2]] ? ': ' + pick(COLS[f[2]], lang) : '');
+    if (w === '*') return pick(ALL, lang);
+    if (SIGNS[w]) return pick(SIGNS[w], lang);
+    if (w.charAt(0) === "'") return pick(VALUES[w.slice(1, -1)], lang);
+    const dot = w.match(/^(\w+)\.(\w+)$/);
+    if (dot && aliases && aliases[dot[1]]) return pick(TABLES[aliases[dot[1]]], lang) + ': ' + pick(COLS[dot[2]], lang);
     const name = w.split('.').pop();
     return pick(WORDS[w.toUpperCase()] || (w.indexOf('(') < 0 && (TABLES[w] || COLS[name])), lang);
   };

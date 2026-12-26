@@ -41,7 +41,8 @@ window.Keste = window.Keste || {};
       else if (m[4]) cls = 'n';
       else if (m[5]) {
         const up = m[5].toUpperCase();
-        if (KEYWORDS.has(up)) cls = 'k';
+        if (up === '___') cls = 'gap';
+        else if (KEYWORDS.has(up)) cls = 'k';
         else if (FUNCTIONS.has(up) && src.charAt(TOKEN.lastIndex) === '(') cls = 'f';
       } else if (m[6]) cls = 'p';
       out += cls ? '<span class="t-' + cls + '">' + text + '</span>' : text;

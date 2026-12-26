@@ -211,7 +211,16 @@
     return JSON.stringify(row.map(norm));
   }
 
-  function compare(actual, expected, ordered) {
+  function permutations(n) {
+    if (n === 1) return [[0]];
+    const out = [];
+    permutations(n - 1).forEach(function (p) {
+      for (let i = p.length; i >= 0; i--) out.push(p.slice(0, i).concat(n - 1, p.slice(i)));
+    });
+    return out;
+  }
+
+  function compare(actual, expected, ordered, noSwap) {
     if (!actual || actual.type !== 'rows') return { ok: false, reason: 'noResult' };
     if (actual.columns.length !== expected.columns.length) {
       return { ok: false, reason: 'cols', e: expected.columns.length, a: actual.columns.length };
@@ -224,7 +233,20 @@
     if (ordered && a.join('\n') === e.join('\n')) return { ok: true };
     const as = a.slice().sort().join('\n');
     const es = e.slice().sort().join('\n');
-    if (as !== es) return { ok: false, reason: 'values' };
+    if (as !== es) {
+      // the same columns in another order are fine
+      const n = expected.columns.length;
+      if (!noSwap && n > 1 && n <= 4) {
+        const swaps = permutations(n);
+        for (let i = 1; i < swaps.length; i++) {
+          const r = compare({ type: 'rows', columns: actual.columns, values: actual.values.map(function (row) {
+            return swaps[i].map(function (c) { return row[c]; });
+          }) }, expected, ordered, true);
+          if (r.ok || r.reason === 'order') return r;
+        }
+      }
+      return { ok: false, reason: 'values' };
+    }
     return ordered ? { ok: false, reason: 'order' } : { ok: true };
   }
 
@@ -238,6 +260,8 @@
 
   function checkLesson(lesson, code) {
     if (!code.trim()) return { ok: false, key: 'check.empty' };
+    const gaps = K.gapsLeft(code);
+    if (gaps) return { ok: false, key: 'check.gaps', params: { n: gaps } };
 
     const db = freshDb();
     const shown = execute(db, code);
@@ -248,7 +272,7 @@
     const actual = lesson.check ? execute(db, lesson.check) : shown;
     db.close();
 
-    const r = compare(actual, expectedOf(lesson), !!(lesson.ordered || lesson.check));
+    const r = compare(actual, expectedOf(lesson), !!(lesson.ordered || lesson.check), !!lesson.check);
     if (r.ok) return { ok: true, key: 'check.correct', outcome: lesson.check ? actual : shown };
     if (lesson.check) return { ok: false, key: 'check.state', outcome: actual };
     return { ok: false, key: 'check.' + r.reason, params: { e: r.e, a: r.a }, outcome: shown };
@@ -877,18 +901,11 @@
         '<div class="work">' +
           '<section class="ide">' +
             '<div class="ide-bar">' +
-              '<span class="ide-title">' + esc(t('les.editorTitle')) + '</span>' +
-              '<button type="button" class="ide-reset" id="btn-reset" title="' + esc(t('ed.reset')) + '">' + ICON.reset + '<span>' + esc(t('ed.reset')) + '</span></button>' +
+              '<span class="ide-title" id="ide-title"></span>' +
+              '<button type="button" class="ide-reset" id="btn-reset">' + ICON.reset + '<span>' + esc(t('ed.again')) + '</span></button>' +
             '</div>' +
             '<div class="editor-host" id="editor"></div>' +
-            '<div class="bank" id="bank"><p>' + esc(t('les.bank')) + '</p>' +
-              K.wordBank(lesson.solution).map(function (g) {
-                return '<div class="bank-row">' + g.map(function (w) {
-                  return '<button type="button" data-w="' + esc(w) + '" title="' + esc(K.wordCaption(w, state.lang)) + '">' + K.highlight(w) + '</button>';
-                }).join('') + '</div>';
-              }).join('') +
-              '<button type="button" class="link-btn" id="undo-word">' + esc(t('les.undoWord')) + '</button>' +
-            '</div>' +
+            '<div class="bank" id="bank"></div>' +
             '<div class="ide-actions">' +
               '<button type="button" class="btn btn-ghost" id="btn-run">' + ICON.play + esc(t('ed.run')) + '</button>' +
               '<button type="button" class="btn btn-primary" id="btn-check">' + esc(t('ed.check')) + '</button>' +
@@ -932,13 +949,48 @@
       if (b) setTab(b.dataset.tab);
     });
 
+    const bank = document.getElementById('bank');
+    const undo = [];
+    const saved = state.code[lesson.id];
+    let blank = false;
+
+    /* the words to choose from: with gaps — a short list with translations, otherwise every word */
+    function paintBank() {
+      const groups = blank ? K.wordBank(lesson.solution) : [lesson.words];
+      document.getElementById('ide-title').textContent = t(blank ? 'les.editorBlank' : 'les.editorTitle');
+      bank.innerHTML = '<p class="bank-q" id="bank-q" aria-live="polite"></p>' + (blank ? '' : '<p class="bank-how">' + esc(t('les.bankHow')) + '</p>') +
+        groups.map(function (g) {
+          return '<div class="bank-row">' + g.map(function (w) {
+            const cap = K.wordCaption(w, state.lang, lesson.aliases);
+            return '<button type="button" data-w="' + esc(w) + '"><code>' + K.highlight(w) + '</code>' + (cap ? '<small>' + esc(cap) + '</small>' : '') + '</button>';
+          }).join('') + '</div>';
+        }).join('') +
+        '<div class="bank-links"><button type="button" class="link-btn" id="undo-word">' + esc(t('les.undoWord')) + '</button>' +
+        '<button type="button" class="link-btn" id="bank-mode">' + esc(t(blank ? 'les.toGaps' : 'les.toBlank')) + '</button></div>';
+      paintQuestion();
+    }
+    function paintQuestion() {
+      const el = document.getElementById('bank-q');
+      if (!el) return;
+      const v = editor.getValue();
+      const q = K.gapQuestion(v);
+      el.textContent = blank ? t('les.bank') : q ? L(q) : t(K.gapsLeft(v) ? 'les.bankHow' : 'les.bankFull');
+    }
+    function selectGap() {
+      const at = editor.el.value.indexOf(K.GAP);
+      if (at >= 0) editor.el.setSelectionRange(at, at + K.GAP.length);
+    }
+
     const editor = K.createEditor(document.getElementById('editor'), {
-      value: state.code[lesson.id] !== undefined ? state.code[lesson.id] : lesson.starter,
+      value: saved === undefined || /^\s*(SELECT\s*)?$/i.test(saved) ? lesson.starter : saved,
       label: 'SQL',
-      onChange: function (v) { state.code[lesson.id] = v; saveCodeSoon(); },
+      onChange: function (v) { state.code[lesson.id] = v; saveCodeSoon(); paintQuestion(); },
       onRun: run,
       onCheck: check
     });
+
+    paintBank();
+    selectGap();
 
     if (state.lastOutcome && state.lastOutcome.lesson === lesson.id && state.lastOutcome.feedback) {
       showFeedback(state.lastOutcome.feedback);
@@ -956,6 +1008,8 @@
     }
 
     function run() {
+      const gaps = K.gapsLeft(editor.getValue());
+      if (gaps) { showFeedback({ ok: false, key: 'check.gaps', params: { n: gaps } }); selectGap(); return; }
       mine = runFresh(editor.getValue());
       if (mine.type === 'error') hadError = true;
       feedback.hidden = true;
@@ -973,6 +1027,8 @@
         countRun('lesson');
       }
       const fb = { ok: res.ok, key: res.key, params: res.params };
+      if (!res.ok && res.outcome) fb.line = K.wrongLine(editor.getValue(), lesson);
+      if (res.key === 'check.gaps') selectGap();
 
       if (res.ok && markDone(lesson.id)) {
         const r = G.solved(lesson.id, hadError);
@@ -998,7 +1054,8 @@
       feedback.className = 'feedback ' + (fb.ok ? 'is-ok' : 'is-bad');
       let text = '<p class="feedback-title">' + esc(t(fb.key, fb.params)) + (fb.gain ? ' <span class="xp-tag">' + esc(t('xp.gain', { n: fb.gain })) + '</span>' : '') + '</p>';
       if (fb.ok && !fb.info) text += '<p>' + esc(lesson.quiz ? t('les.correctNext') : '') + '</p>';
-      if (!fb.ok && fb.key !== 'check.empty') {
+      if (fb.line) text += '<p>' + esc(t('check.line')) + ' <code>' + K.highlight(fb.line) + '</code></p>';
+      if (!fb.ok && fb.key !== 'check.empty' && fb.key !== 'check.gaps') {
         text += '<p>' + esc(t('les.tryAgain')) + ' <button type="button" class="link-btn" id="fb-compare">' + esc(t('les.expected')) + '</button></p>';
       }
       feedback.innerHTML = '<span class="feedback-icon">' + (fb.ok ? ICON.check : ICON.cross) + '</span>' +
@@ -1008,10 +1065,29 @@
       if (cmp) cmp.addEventListener('click', function () { setTab('expected'); });
     }
 
-    document.getElementById('bank').addEventListener('click', function (e) {
+    bank.addEventListener('click', function (e) {
       const b = e.target.closest('[data-w]');
       const ta = editor.el;
+      if (e.target.closest('#bank-mode')) {
+        blank = !blank;
+        undo.length = 0;
+        editor.setValue(blank ? '' : lesson.starter);
+        paintBank();
+        selectGap();
+        return;
+      }
+      if (b && !blank) {
+        // a selected gap (or any selected word) is replaced, otherwise the first gap is
+        if (ta.selectionStart === ta.selectionEnd) selectGap();
+        if (ta.selectionStart === ta.selectionEnd) return;
+        undo.push(ta.value);
+        ta.setRangeText(b.dataset.w, ta.selectionStart, ta.selectionEnd, 'end');
+        ta.dispatchEvent(new Event('input'));
+        selectGap();
+        return;
+      }
       if (b) {
+        undo.push(ta.value);
         const w = b.dataset.w;
         const before = ta.value.slice(0, ta.selectionStart);
         const after = ta.value.slice(ta.selectionEnd);
@@ -1019,15 +1095,19 @@
         const lead = glue ? '' : /^(FROM|WHERE|JOIN|LEFT JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|SET|VALUES)$/.test(w) ? '\n' : ' ';
         ta.setRangeText(lead + w + (after && !/^[\s),;]/.test(after) ? ' ' : ''), ta.selectionStart, ta.selectionEnd, 'end');
       } else if (e.target.closest('#undo-word')) {
-        ta.value = ta.value.replace(/\s*(?:'[^']*'|[\w.]+\([^()]*\)|[\w.]+|[^\s\w])\s*$/, '');
+        if (!undo.length) return;
+        ta.value = undo.pop();
       } else return;
       ta.dispatchEvent(new Event('input'));
+      if (!blank) selectGap();
     });
 
     document.getElementById('btn-run').addEventListener('click', run);
     document.getElementById('btn-check').addEventListener('click', check);
     document.getElementById('btn-reset').addEventListener('click', function () {
-      editor.setValue(lesson.starter);
+      editor.setValue(blank ? '' : lesson.starter);
+      undo.length = 0;
+      selectGap();
       feedback.hidden = true;
       mine = null;
       state.lastOutcome = null;
