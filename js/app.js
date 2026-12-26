@@ -1288,7 +1288,7 @@
           '<div class="work">' +
             '<section class="ide">' +
               '<div class="ide-bar">' +
-                '<span class="ide-title">' + esc(t('les.editorTitle')) + '</span>' +
+                '<span class="ide-title">' + esc(t('les.editorBlank')) + '</span>' +
                 '<button type="button" class="ide-reset" id="btn-resetdb">' + ICON.reset + '<span>' + esc(t('ed.resetDb')) + '</span></button>' +
               '</div>' +
               '<div class="editor-host is-tall" id="editor"></div>' +
