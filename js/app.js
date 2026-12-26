@@ -243,7 +243,7 @@
     const shown = execute(db, code);
     if (shown.type === 'error') {
       db.close();
-      return { ok: false, key: 'check.error', detail: shown.message, outcome: shown };
+      return { ok: false, key: 'check.error', outcome: shown };
     }
     const actual = lesson.check ? execute(db, lesson.check) : shown;
     db.close();
@@ -284,9 +284,9 @@
     const lv = G.level();
     el.querySelector('.level-badge').textContent = lv.index + 1;
     el.querySelector('.level-name').textContent = levelName(lv.index);
-    el.querySelector('.level-xp').textContent = lv.xp + ' XP';
+    el.querySelector('.level-xp').textContent = t('xp.points', { n: lv.xp });
     el.querySelector('.level-fill').style.width = (lv.pct * 100).toFixed(1) + '%';
-    el.setAttribute('aria-label', t('level.label', { n: lv.index + 1 }) + ' — ' + levelName(lv.index) + ', ' + lv.xp + ' XP');
+    el.setAttribute('aria-label', t('level.label', { n: lv.index + 1 }) + ' — ' + levelName(lv.index) + ', ' + t('xp.points', { n: lv.xp }));
     el.setAttribute('title', lv.to ? t('level.next', { n: lv.toNext }) : t('level.max'));
   }
 
@@ -307,7 +307,7 @@
   function rewardXp(gain, reasonKey) {
     if (!gain) return;
     const before = G.level().index;
-    K.toast({ kind: 'xp', icon: ICON.star, title: esc(t('xp.gain', { n: gain })), text: esc(t(reasonKey)) });
+    K.toast({ kind: 'xp', icon: K.stitchMark(), title: esc(t('xp.gain', { n: gain })), text: esc(t(reasonKey)) });
     updateProgress();
     const after = G.level();
     if (after.index > before) {
@@ -354,12 +354,10 @@
     return h + '</tbody></table>';
   }
 
-  function msText(ms) { return (ms < 1 ? '<1' : Math.round(ms)) + ' ms'; }
-
   /* Returns { meta, html } for any outcome of execute(). */
   function outcomeView(outcome) {
     if (!outcome) {
-      return { meta: '', html: '<div class="empty-state">' + ICON.play + '<p>' + esc(t('res.empty')) + '</p></div>' };
+      return { meta: '', html: '<div class="empty-state"><p>' + esc(t('res.empty')) + '</p></div>' };
     }
     if (outcome.type === 'empty') {
       return { meta: '', html: '<div class="empty-state"><p>' + esc(t('res.nothing')) + '</p></div>' };
@@ -367,16 +365,17 @@
     if (outcome.type === 'error') {
       return {
         meta: '',
-        html: '<div class="sql-error"><p class="sql-error-label">' + ICON.warn + esc(t('res.error')) + '</p><pre>' + esc(outcome.message) + '</pre></div>'
+        html: '<div class="sql-error"><p class="sql-error-label">' + ICON.warn + esc(t('res.error')) + '</p><p>' + esc(K.explainError(outcome.message, state.lang)) + '</p>' +
+          '<details><summary>' + esc(t('res.raw')) + '</summary><pre>' + esc(outcome.message) + '</pre></details></div>'
       };
     }
     if (outcome.type === 'ok') {
-      return { meta: msText(outcome.ms), html: '<div class="empty-state is-ok">' + ICON.check + '<p>' + esc(t('res.ok', { n: outcome.changes })) + '</p></div>' };
+      return { meta: '', html: '<div class="empty-state is-ok">' + ICON.check + '<p>' + esc(t('res.ok', { n: outcome.changes })) + '</p></div>' };
     }
     let h = '<div class="table-scroll">' + tableHtml(outcome.columns, outcome.values) + '</div>';
     if (!outcome.values.length) h += '<p class="table-note">' + esc(t('res.noRows')) + '</p>';
     if (outcome.values.length > MAX_ROWS) h += '<p class="table-note">' + esc(t('res.truncated', { n: MAX_ROWS })) + '</p>';
-    return { meta: rows(outcome.values.length) + ' · ' + msText(outcome.ms), html: h };
+    return { meta: rows(outcome.values.length), html: h };
   }
 
   /* Highlights <pre data-sql> blocks and gives each a Run button with its result shown underneath. */
@@ -387,8 +386,8 @@
       wrap.className = 'example';
       wrap.innerHTML =
         '<div class="example-code">' +
-          '<pre class="code">' + K.highlight(src) + '</pre>' +
-          '<button type="button" class="btn btn-run btn-sm">' + ICON.play + esc(t('ed.run')) + '</button>' +
+          K.gloss(src, state.lang) +
+          '<button type="button" class="btn btn-run">' + ICON.play + esc(t('ed.run')) + '</button>' +
         '</div>' +
         '<div class="example-result" hidden></div>';
       pre.replaceWith(wrap);
@@ -397,7 +396,7 @@
         const outcome = runFresh(src);
         const v = outcomeView(outcome);
         out.hidden = false;
-        out.innerHTML = (v.meta ? '<p class="example-meta">' + esc(t('res.title')) + ' · ' + esc(v.meta) + '</p>' : '') + v.html;
+        out.innerHTML = (v.meta ? '<p class="example-meta">' + esc(t('res.title')) + ': ' + esc(v.meta) + '</p>' : '') + v.html;
         if (onRun) onRun();
       });
     });
@@ -434,18 +433,14 @@
 
   function showTour() {
     const steps = [
-      { icon: ICON.book, text: t('tour.s1') },
-      { icon: ICON.code, text: t('tour.s2') },
-      { icon: ICON.check, text: t('tour.s3') },
-      { icon: ICON.flag, text: t('tour.s4') }
+      { text: t('tour.s1') }, { text: t('tour.s2') }, { text: t('tour.s3') }, { text: t('tour.s4') }
     ];
     openModal(
       '<h2 class="modal-title">' + esc(t('tour.title')) + '</h2>' +
       '<ol class="tour">' + steps.map(function (s, i) {
-        return '<li class="tour-' + (i + 1) + '"><span class="tour-icon">' + s.icon + '</span><p>' + s.text + '</p></li>';
+        return '<li><span class="tour-n">' + (i + 1) + '</span><p>' + s.text + '</p></li>';
       }).join('') + '</ol>' +
-      '<p class="tour-bonus">' + ICON.star + esc(t('learn.bonus')) + '</p>' +
-      '<div class="modal-actions"><button type="button" class="btn btn-primary btn-lg" data-close>' + esc(t('tour.ok')) + ICON.right + '</button></div>',
+      '<div class="modal-actions"><button type="button" class="btn btn-primary btn-lg" data-close>' + esc(t('tour.ok')) + '</button></div>',
       { onClose: function () { store.set('tour', true); } }
     );
   }
@@ -460,6 +455,21 @@
       '<div class="modal-table">' + v.html + '</div>',
       { wide: true }
     );
+  }
+
+  /* "customers: id — number, city — city …" for the tables used in a task */
+  function tablesHelp(names) {
+    const db = freshDb();
+    const html = names.map(function (name) {
+      const info = tableInfo(db, name);
+      return '<div class="tbl-help"><p><code>' + esc(name) + '</code> ' + esc(L(K.TABLE_NAMES[name])) +
+        ' <button type="button" class="link-btn" data-table="' + esc(name) + '">' + esc(t('learn.showTable')) + '</button></p>' +
+        '<dl>' + info.columns.map(function (c) {
+          return '<div><dt><code>' + esc(c.name) + '</code></dt><dd>' + esc(L(K.COLUMN_DOCS[c.name])) + '</dd></div>';
+        }).join('') + '</dl></div>';
+    }).join('');
+    db.close();
+    return html;
   }
 
   /* ───────────── chrome: header, language, theme ───────────── */
@@ -574,9 +584,8 @@
     document.title = part ? part + ' — Keste' : 'Keste — ' + t('home.eyebrow');
   }
 
-  function pageHead(icon, title, lead) {
+  function pageHead(title, lead) {
     return '<header class="page-head">' +
-      '<span class="page-icon">' + icon + '</span>' +
       '<div><h1 class="page-title">' + esc(title) + '</h1>' +
       (lead ? '<p class="page-lead">' + esc(lead) + '</p>' : '') + '</div>' +
     '</header>';
@@ -586,16 +595,6 @@
 
   /* ───────────── view: home ───────────── */
 
-  const HERO_SQL = 'SELECT city, COUNT(*) AS customers\nFROM customers\nGROUP BY city\nORDER BY customers DESC;';
-
-  function ring(pct, label) {
-    const r = 26, c = 2 * Math.PI * r;
-    return '<div class="ring"><svg viewBox="0 0 64 64" aria-hidden="true">' +
-      '<circle cx="32" cy="32" r="' + r + '" class="ring-track"/>' +
-      '<circle cx="32" cy="32" r="' + r + '" class="ring-fill" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - pct)).toFixed(1) + '"/>' +
-      '</svg><span>' + label + '</span></div>';
-  }
-
   function renderHome() {
     setTitle(null);
     const total = K.LESSONS.length;
@@ -604,115 +603,80 @@
     const nextIdx = K.LESSONS.indexOf(next);
     const started = doneCount > 0;
     const finished = doneCount === total;
-    const lv = G.level();
 
-    let modules = '';
-    K.MODULES.forEach(function (m, mi) {
-      const lessons = K.LESSONS.filter(function (l) { return l.module === m.id; });
-      const md = lessons.filter(function (l) { return state.done.has(l.id); }).length;
-      modules += '<article class="module" data-m="' + (mi + 1) + '">' +
-        '<header class="module-head">' +
-          '<span class="module-n">' + (mi + 1) + '</span>' +
-          '<div class="module-titles"><p class="module-kicker">' + esc(t('learn.module', { n: mi + 1 })) + '</p><h3>' + esc(L(m.title)) + '</h3></div>' +
-          '<span class="module-count">' + md + '/' + lessons.length + '</span>' +
-        '</header>' +
-        '<div class="bar"><span style="width:' + (md / lessons.length * 100) + '%"></span></div>' +
-        '<ol class="module-lessons">';
-      lessons.forEach(function (l) {
-        const n = K.LESSONS.indexOf(l) + 1;
-        const done = state.done.has(l.id);
-        const cur = !finished && l.id === next.id;
-        modules += '<li><a href="#/learn/' + l.id + '" class="' + (done ? 'is-done' : '') + (cur ? ' is-next' : '') + '">' +
-          '<span class="lesson-dot">' + (done ? ICON.check : n) + '</span>' +
-          '<span class="lesson-t">' + esc(L(l.title)) + '</span>' +
-          (cur ? '<span class="lesson-go">' + ICON.right + '</span>' : '') + '</a></li>';
-      });
-      modules += '</ol></article>';
-    });
+    const cloth = K.LESSONS.map(function (l, i) {
+      const done = state.done.has(l.id);
+      return '<a href="#/learn/' + l.id + '" class="' + (done ? 'is-done' : '') + (!finished && l.id === next.id ? ' is-next' : '') + '" title="' + (i + 1) + '. ' + esc(L(l.title)) + '" aria-label="' + (i + 1) + '. ' + esc(L(l.title)) + '">' + K.stitch(l.module) + '</a>';
+    }).join('');
 
-    const continueCard = started
-      ? '<section class="wrap"><div class="continue">' +
-          ring(doneCount / total, Math.round(doneCount / total * 100) + '%') +
-          '<div class="continue-text">' +
-            (finished
-              ? '<p class="kicker">' + ICON.trophy + esc(t('home.allDone')) + '</p><h2>' + esc(t('cert.title')) + '</h2>'
-              : '<p class="kicker">' + esc(t('home.next')) + ' · ' + esc(t('les.ofTotal', { n: nextIdx + 1, total: total })) + '</p><h2>' + esc(L(next.title)) + '</h2>') +
-            '<p class="muted">' + esc(t('home.progressOf', { done: doneCount, total: total })) + ' · ' + esc(levelName(lv.index)) + ', ' + lv.xp + ' XP</p>' +
-          '</div>' +
-          (finished
-            ? '<a class="btn btn-primary btn-lg" href="#/profile">' + esc(t('home.toCert')) + ICON.right + '</a>'
-            : '<a class="btn btn-primary btn-lg" href="#/learn/' + next.id + '">' + esc(t('home.continue')) + ICON.right + '</a>') +
-        '</div></section>'
-      : '';
+    const parts = K.MODULES.map(function (m, mi) {
+      return '<section class="part"><h3><span>' + esc(t('learn.module', { n: mi + 1 })) + '</span>' + esc(L(m.title)) + '</h3><ol>' +
+        K.LESSONS.map(function (l, i) {
+          if (l.module !== m.id) return '';
+          const done = state.done.has(l.id);
+          const cur = !finished && l.id === next.id;
+          return '<li><a href="#/learn/' + l.id + '" class="' + (done ? 'is-done' : '') + (cur ? ' is-next' : '') + '">' +
+            '<span class="lesson-dot">' + (done ? ICON.check : i + 1) + '</span><span class="lesson-t">' + esc(L(l.title)) + '</span>' +
+            (cur ? '<span class="here">' + esc(t('home.next')) + '</span>' : '') + '</a></li>';
+        }).join('') + '</ol></section>';
+    }).join('');
 
     view().innerHTML =
-      '<section class="hero">' +
-        '<div class="wrap hero-grid">' +
-          '<div class="hero-text">' +
-            '<p class="pill">' + ICON.spark + esc(t('home.badge')) + '</p>' +
-            '<h1 class="display">' + esc(t('home.title')) + '</h1>' +
-            '<p class="lead">' + esc(t('home.lead', { lessons: total })) + '</p>' +
-            '<div class="hero-actions">' +
-              '<a class="btn btn-primary btn-xl" href="#/learn/' + next.id + '">' + esc(started ? t('home.continue') : t('home.start')) + ICON.right + '</a>' +
-              '<a class="btn btn-ghost btn-xl" href="#/playground">' + ICON.terminal + esc(t('nav.playground')) + '</a>' +
-            '</div>' +
-            '<ul class="why">' +
-              '<li>' + ICON.check + esc(t('home.why1')) + '</li>' +
-              '<li>' + ICON.check + esc(t('home.why2')) + '</li>' +
-              '<li>' + ICON.check + esc(t('home.why3')) + '</li>' +
-            '</ul>' +
-          '</div>' +
-          '<figure class="demo">' +
-            '<div class="demo-head"><span class="dots"><i></i><i></i><i></i></span><b>' + esc(t('home.demo.title')) + '</b></div>' +
-            '<div class="editor-host is-demo" id="hero-editor"></div>' +
-            '<div class="demo-bar"><span>' + esc(t('home.demo.note', { run: t('ed.run') })) + '</span>' +
-              '<button type="button" class="btn btn-run" id="hero-run">' + ICON.play + esc(t('ed.run')) + '</button></div>' +
-            '<div class="demo-result" id="hero-result"></div>' +
-          '</figure>' +
+      '<section class="wrap hero"><div>' +
+        '<h1 class="display">' + esc(t('home.title')) + '</h1>' +
+        '<p class="lead">' + esc(t('home.lead', { lessons: total })) + '</p>' +
+        (finished
+          ? '<a class="btn btn-primary btn-xl" href="#/profile">' + esc(t('home.toCert')) + '</a>'
+          : '<a class="btn btn-primary btn-xl" href="#/learn/' + next.id + '">' + esc(started ? t('home.continue', { n: nextIdx + 1 }) : t('home.start')) + '</a>') +
+      '</div><div class="hero-art">' + K.stitch('m1') + '</div></section>' +
+
+      '<section class="ask"><div class="wrap">' +
+        '<h2 id="ask-title">' + esc(t('home.ask')) + '</h2>' +
+        '<div class="ask-q" role="group" aria-labelledby="ask-title">' + K.DEMOS.map(function (d, i) {
+          return '<button type="button" data-demo="' + i + '" aria-pressed="false">' + esc(L(d.q)) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="ask-sql"><h3>' + esc(t('home.inSql')) + '</h3><div id="demo-sql"></div></div>' +
+        '<div class="ask-tables" aria-live="polite">' +
+          '<div><h3 id="demo-src-title"></h3><div id="demo-src"></div></div>' +
+          '<div><h3>' + esc(t('home.answer')) + '</h3><div id="demo-out"></div></div>' +
         '</div>' +
-      '</section>' +
-
-      continueCard +
-
-      '<section class="wrap section">' +
-        '<h2 class="section-title">' + esc(t('home.lessonFlow')) + '</h2>' +
-        '<ol class="flow">' +
-          [{ i: ICON.book }, { i: ICON.code }, { i: ICON.check }, { i: ICON.trophy }].map(function (s, i) {
-            return '<li class="flow-' + (i + 1) + '"><span class="flow-icon">' + s.i + '</span>' +
-              '<span class="flow-n">' + (i + 1) + '</span>' +
-              '<h3>' + esc(t('home.f' + (i + 1) + '.t')) + '</h3><p>' + esc(t('home.f' + (i + 1) + '.d')) + '</p></li>';
-          }).join('') +
-        '</ol>' +
-      '</section>' +
+      '</div></section>' +
 
       '<section class="wrap section" id="map">' +
-        '<div class="section-head"><div><h2 class="section-title">' + esc(t('home.map')) + '</h2>' +
-          '<p class="section-lead">' + esc(t('home.mapLead')) + '</p></div>' +
-          (started ? '<button type="button" class="link-btn" id="reset-progress">' + ICON.reset + esc(t('home.reset')) + '</button>' : '') +
-        '</div>' +
-        '<div class="modules">' + modules + '</div>' +
+        '<h2 class="section-title">' + esc(t('home.map')) + '</h2>' +
+        '<p class="section-lead">' + esc(t('home.mapLead', { done: doneCount, total: total })) + '</p>' +
+        '<nav class="cloth" aria-label="' + esc(t('home.map')) + '">' + cloth + '</nav>' +
+        '<h2 class="section-title">' + esc(t('home.lessons')) + '</h2>' +
+        '<div class="parts">' + parts + '</div>' +
+        (started ? '<button type="button" class="link-btn" id="reset-progress">' + esc(t('home.reset')) + '</button>' : '') +
       '</section>';
 
-    const heroResult = document.getElementById('hero-result');
-    const heroEditor = K.createEditor(document.getElementById('hero-editor'), {
-      value: store.get('heroCode', HERO_SQL),
-      label: 'SQL',
-      onChange: function (v) { store.set('heroCode', v); },
-      onRun: heroRun
-    });
-
-    function heroRun(silent) {
+    const box = view().querySelector('.ask');
+    function showDemo(i) {
+      const d = K.DEMOS[i];
+      box.querySelectorAll('[data-demo]').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.demo === i)); });
+      document.getElementById('demo-sql').innerHTML = K.gloss(d.sql, state.lang);
+      document.getElementById('demo-src-title').textContent = t('home.source', { name: d.table });
+      const src = document.getElementById('demo-src');
+      const out = document.getElementById('demo-out');
       if (!state.SQL) {
-        heroResult.innerHTML = '<p class="demo-meta"><span class="spinner is-small"></span> ' + esc(t('load.engine')) + '</p>';
-        ready.then(function () { heroRun(silent); });
+        out.innerHTML = '<p class="muted">' + esc(t('load.engine')) + '</p>';
+        const id = state.renderId;
+        ready.then(function () { if (id === state.renderId) showDemo(i); });
         return;
       }
-      const v = outcomeView(runFresh(heroEditor.getValue()));
-      heroResult.innerHTML = (v.meta ? '<p class="demo-meta">' + esc(t('res.title')) + ' · ' + esc(v.meta) + '</p>' : '') + v.html;
-      if (silent !== true) countRun('home');
+      const all = runFresh(d.src);
+      src.innerHTML = '<div class="table-scroll">' + tableHtml(all.columns, all.values, 'is-marked') + '</div>';
+      src.querySelectorAll('tbody tr').forEach(function (tr, r) { if (d.match(all.values[r])) tr.className = 'is-match'; });
+      out.innerHTML = outcomeView(runFresh(d.sql)).html;
     }
-    document.getElementById('hero-run').addEventListener('click', heroRun);
-    heroRun(true);
+    box.addEventListener('click', function (e) {
+      const b = e.target.closest('[data-demo]');
+      if (!b) return;
+      showDemo(+b.dataset.demo);
+      if (state.SQL) countRun('home');
+    });
+    showDemo(0);
 
     const reset = document.getElementById('reset-progress');
     if (reset) {
@@ -811,10 +775,9 @@
         '<header class="lesson-head">' +
           '<div class="wrap">' +
             '<div class="lesson-top">' +
-              '<button type="button" class="btn btn-soft btn-sm" id="open-drawer">' + ICON.list + esc(t('learn.allLessons')) + '</button>' +
-              '<p class="lesson-crumb"><span class="module-tag">' + esc(t('learn.module', { n: mi + 1 })) + ' · ' + esc(L(K.MODULES[mi].title)) + '</span>' +
-                '<span>' + esc(t('les.ofTotal', { n: idx + 1, total: K.LESSONS.length })) + '</span></p>' +
-              '<button type="button" class="icon-btn" id="help-btn" title="' + esc(t('learn.help')) + '" aria-label="' + esc(t('learn.help')) + '">' + ICON.help + '</button>' +
+              '<button type="button" class="btn btn-soft btn-sm" id="open-drawer">' + esc(t('learn.allLessons')) + '</button>' +
+              '<p class="lesson-crumb"><span>' + esc(t('les.ofTotal', { n: idx + 1, total: K.LESSONS.length })) + '</span></p>' +
+              '<button type="button" class="icon-btn" id="help-btn" title="' + esc(t('learn.help')) + '" aria-label="' + esc(t('learn.help')) + '">' + '?</button>' +
             '</div>' +
             '<h1 class="lesson-title">' + esc(L(lesson.title)) + (solved ? ' <span class="badge-done">' + ICON.check + esc(t('learn.done')) + '</span>' : '') + '</h1>' +
             stepper +
@@ -832,8 +795,6 @@
     else if (stepIdx === 1) stepPractice(ctx);
     else if (stepIdx === 2) stepQuiz(ctx);
     else stepDoneView(ctx);
-
-    if (!store.get('tour', false)) setTimeout(showTour, 300);
   }
 
   /* step 1 — explanation */
@@ -841,19 +802,17 @@
     const lesson = ctx.lesson;
     ctx.body.innerHTML =
       '<div class="wrap read">' +
-        (lesson.plain ? '<aside class="card plain"><span class="plain-icon">' + ICON.chat + '</span><div><p class="card-label">' + esc(t('learn.plain')) + '</p><p class="plain-text">' + L(lesson.plain) + '</p></div></aside>' : '') +
-        '<section class="card theory">' +
-          '<p class="hint-line">' + ICON.play + esc(t('les.examplesHint', { run: t('ed.run') })) + '</p>' +
-          '<div class="prose" id="theory">' + L(lesson.theory) + '</div>' +
-        '</section>' +
-        (lesson.visual ? '<figure class="card visual" id="visual">' +
-          '<figcaption><p class="card-label">' + ICON.eye + esc(t('learn.visual')) + '</p>' +
-          '<button type="button" class="btn btn-soft btn-sm" id="replay">' + ICON.replay + esc(t('learn.replay')) + '</button></figcaption>' +
-          '<div class="visual-body">' + K.renderVisual(lesson.visual, L, t) + '</div></figure>' : '') +
-        (lesson.mistake ? '<aside class="card mistake"><span class="mistake-icon">' + ICON.warn + '</span><div><p class="card-label">' + esc(t('learn.mistake')) + '</p><p>' + L(lesson.mistake) + '</p></div></aside>' : '') +
+        (lesson.plain ? '<p class="idea">' + L(lesson.plain) + '</p>' : '') +
+        '<section><h2>' + esc(t('learn.theory')) + '</h2>' +
+          '<p class="muted">' + esc(t('les.examplesHint')) + '</p>' +
+          '<div class="prose" id="theory">' + L(lesson.theory) + '</div></section>' +
+        (lesson.visual ? '<section class="visual" id="visual"><div class="visual-head"><h2>' + esc(t('learn.visual')) + '</h2>' +
+          '<button type="button" class="link-btn" id="replay">' + esc(t('learn.replay')) + '</button></div>' +
+          '<div class="visual-body">' + K.renderVisual(lesson.visual, L, t) + '</div></section>' : '') +
+        (lesson.mistake ? '<aside class="mistake"><h2>' + esc(t('learn.mistake')) + '</h2><p>' + L(lesson.mistake) + '</p></aside>' : '') +
         '<div class="step-actions">' +
-          (ctx.idx > 0 ? '<a class="btn btn-ghost btn-lg" href="#/learn/' + K.LESSONS[ctx.idx - 1].id + '">' + ICON.left + esc(t('learn.prev')) + '</a>' : '<span></span>') +
-          '<a class="btn btn-primary btn-lg" href="' + ctx.base + 'practice">' + esc(t('les.toPractice')) + ICON.right + '</a>' +
+          (ctx.idx > 0 ? '<a class="btn btn-ghost btn-lg" href="#/learn/' + K.LESSONS[ctx.idx - 1].id + '">' + esc(t('learn.prev')) + '</a>' : '<span></span>') +
+          '<a class="btn btn-primary btn-lg" href="' + ctx.base + 'practice">' + esc(t('les.toPractice')) + '</a>' +
         '</div>' +
       '</div>';
 
@@ -879,6 +838,12 @@
     }
   }
 
+  /* one part of the query per line */
+  function prettySql(sql) {
+    return sql.replace(/ (FROM|WHERE|LEFT JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|SET|VALUES)\b(?![^(]*\))/g, '\n$1')
+      .replace(/([^T]) JOIN\b/g, '$1\nJOIN');
+  }
+
   /* step 2 — practice */
   function stepPractice(ctx) {
     const lesson = ctx.lesson;
@@ -890,41 +855,43 @@
 
     ctx.body.innerHTML =
       '<div class="wrap-wide practice">' +
-        '<section class="card task">' +
-          '<p class="card-label">' + ICON.flag + esc(t('les.whatToDo')) + '<span class="xp-tag">+20 XP</span></p>' +
+        '<section class="task">' +
+          '<h2>' + esc(t('les.whatToDo')) + '</h2>' +
           '<p class="task-text">' + L(lesson.task) + '</p>' +
-          '<div class="expect">' + ICON.table +
-            '<span>' + esc(lesson.check ? t('les.expectedState') : t('les.expectedSize', { cols: cols(expCols), rows: rows(expRows) })) + '</span>' +
-          '</div>' +
-          (lesson.tables ? '<div class="data-chips"><span>' + esc(t('learn.data')) + '</span>' + lesson.tables.map(function (tb) {
-            return '<button type="button" class="chip" data-table="' + esc(tb) + '">' + ICON.table + esc(tb) + '</button>';
-          }).join('') + '</div>' : '') +
+          '<p class="expect">' + esc(lesson.check ? t('les.expectedState') : t('les.expectedSize', { cols: cols(expCols), rows: rows(expRows) })) + '</p>' +
+          (lesson.tables ? '<h3>' + esc(t('learn.data')) + '</h3>' + tablesHelp(lesson.tables) : '') +
           '<div class="help">' +
             '<p class="help-title">' + esc(t('les.needHelp')) + '</p>' +
             '<div class="help-btns">' +
-              '<button type="button" class="btn btn-soft btn-sm" id="btn-hint" aria-expanded="false">' + ICON.bulb + esc(t('learn.hint')) + '</button>' +
-              '<button type="button" class="btn btn-soft btn-sm" id="btn-solution" aria-expanded="false">' + ICON.eye + '<span>' + esc(t('learn.solution')) + '</span></button>' +
+              '<button type="button" class="btn btn-ghost" id="btn-hint" aria-expanded="false">' + esc(t('learn.hint')) + '</button>' +
+              '<button type="button" class="btn btn-ghost" id="btn-solution" aria-expanded="false"><span>' + esc(t('learn.solution')) + '</span></button>' +
             '</div>' +
             '<div class="reveal" id="hint" hidden><p>' + L(lesson.hint) + '</p></div>' +
-            '<div class="reveal" id="solution" hidden>' +
-              '<pre class="code">' + K.highlight(lesson.solution) + '</pre>' +
-              '<button type="button" class="link-btn" id="use-solution">' + esc(t('learn.useSolution')) + ICON.right + '</button>' +
+            '<div class="reveal" id="solution" hidden>' + K.gloss(prettySql(lesson.solution), state.lang) +
+              '<button type="button" class="link-btn" id="use-solution">' + esc(t('learn.useSolution')) + '</button>' +
             '</div>' +
-            (!solved && !G.isHelped(lesson.id) ? '<p class="bonus-note" id="bonus-note">' + ICON.star + esc(t('learn.bonus')) + '</p>' : '') +
+            (!solved && !G.isHelped(lesson.id) ? '<p class="bonus-note" id="bonus-note">' + esc(t('learn.bonus')) + '</p>' : '') +
           '</div>' +
         '</section>' +
 
         '<div class="work">' +
           '<section class="ide">' +
             '<div class="ide-bar">' +
-              '<span class="ide-title"><span class="dots"><i></i><i></i><i></i></span>' + esc(t('les.editorTitle')) + '</span>' +
+              '<span class="ide-title">' + esc(t('les.editorTitle')) + '</span>' +
               '<button type="button" class="ide-reset" id="btn-reset" title="' + esc(t('ed.reset')) + '">' + ICON.reset + '<span>' + esc(t('ed.reset')) + '</span></button>' +
             '</div>' +
             '<div class="editor-host" id="editor"></div>' +
+            '<div class="bank" id="bank"><p>' + esc(t('les.bank')) + '</p>' +
+              K.wordBank(lesson.solution).map(function (g) {
+                return '<div class="bank-row">' + g.map(function (w) {
+                  return '<button type="button" data-w="' + esc(w) + '" title="' + esc(K.wordCaption(w, state.lang)) + '">' + K.highlight(w) + '</button>';
+                }).join('') + '</div>';
+              }).join('') +
+              '<button type="button" class="link-btn" id="undo-word">' + esc(t('les.undoWord')) + '</button>' +
+            '</div>' +
             '<div class="ide-actions">' +
-              '<span class="ide-keys">' + esc(t('les.keys', { run: t('ed.run'), check: t('ed.check') })) + '</span>' +
-              '<button type="button" class="btn btn-ghost-dark" id="btn-run">' + ICON.play + esc(t('ed.run')) + '</button>' +
-              '<button type="button" class="btn btn-success" id="btn-check">' + ICON.check + esc(t('ed.check')) + '</button>' +
+              '<button type="button" class="btn btn-ghost" id="btn-run">' + ICON.play + esc(t('ed.run')) + '</button>' +
+              '<button type="button" class="btn btn-primary" id="btn-check">' + esc(t('ed.check')) + '</button>' +
             '</div>' +
           '</section>' +
           '<div class="feedback" id="feedback" hidden></div>' +
@@ -939,8 +906,8 @@
         '</div>' +
       '</div>' +
       '<div class="wrap-wide step-actions">' +
-        '<a class="btn btn-ghost btn-lg" href="' + ctx.base + 'learn">' + ICON.left + esc(t('les.back')) + '</a>' +
-        '<a class="btn btn-primary btn-lg' + (solved ? '' : ' is-muted') + '" id="to-next" href="' + nextHref + '">' + esc(lesson.quiz ? t('les.toQuiz') : t('les.toSummary')) + ICON.right + '</a>' +
+        '<a class="btn btn-ghost btn-lg" href="' + ctx.base + 'learn">' + esc(t('les.back')) + '</a>' +
+        '<a class="btn btn-primary btn-lg' + (solved ? '' : ' is-muted') + '" id="to-next" href="' + nextHref + '">' + esc(lesson.quiz ? t('les.toQuiz') : t('les.toSummary')) + '</a>' +
       '</div>';
 
     const feedback = document.getElementById('feedback');
@@ -1005,7 +972,7 @@
         if (mine.type === 'error') hadError = true;
         countRun('lesson');
       }
-      const fb = { ok: res.ok, key: res.key, params: res.params, detail: res.detail };
+      const fb = { ok: res.ok, key: res.key, params: res.params };
 
       if (res.ok && markDone(lesson.id)) {
         const r = G.solved(lesson.id, hadError);
@@ -1029,18 +996,33 @@
     function showFeedback(fb) {
       feedback.hidden = false;
       feedback.className = 'feedback ' + (fb.ok ? 'is-ok' : 'is-bad');
-      let text = '<p class="feedback-title">' + esc(t(fb.key, fb.params)) + (fb.gain ? ' <span class="xp-tag is-solid">+' + fb.gain + ' XP</span>' : '') + '</p>';
-      if (fb.detail) text += '<code class="feedback-detail">' + esc(fb.detail) + '</code>';
-      if (fb.ok && !fb.info) text += '<p>' + esc(t('les.correctNext')) + '</p>';
+      let text = '<p class="feedback-title">' + esc(t(fb.key, fb.params)) + (fb.gain ? ' <span class="xp-tag">' + esc(t('xp.gain', { n: fb.gain })) + '</span>' : '') + '</p>';
+      if (fb.ok && !fb.info) text += '<p>' + esc(lesson.quiz ? t('les.correctNext') : '') + '</p>';
       if (!fb.ok && fb.key !== 'check.empty') {
-        text += '<p>' + esc(t('les.tryAgain')) + ' <button type="button" class="link-btn" id="fb-compare">' + esc(t('les.expected')) + ICON.right + '</button></p>';
+        text += '<p>' + esc(t('les.tryAgain')) + ' <button type="button" class="link-btn" id="fb-compare">' + esc(t('les.expected')) + '</button></p>';
       }
       feedback.innerHTML = '<span class="feedback-icon">' + (fb.ok ? ICON.check : ICON.cross) + '</span>' +
         '<div class="feedback-text">' + text + '</div>' +
-        (fb.ok ? '<a class="btn btn-primary" href="' + nextHref + '">' + esc(lesson.quiz ? t('les.toQuiz') : t('les.toSummary')) + ICON.right + '</a>' : '');
+        (fb.ok ? '<a class="btn btn-primary" href="' + nextHref + '">' + esc(lesson.quiz ? t('les.toQuiz') : t('les.toSummary')) + '</a>' : '');
       const cmp = document.getElementById('fb-compare');
       if (cmp) cmp.addEventListener('click', function () { setTab('expected'); });
     }
+
+    document.getElementById('bank').addEventListener('click', function (e) {
+      const b = e.target.closest('[data-w]');
+      const ta = editor.el;
+      if (b) {
+        const w = b.dataset.w;
+        const before = ta.value.slice(0, ta.selectionStart);
+        const after = ta.value.slice(ta.selectionEnd);
+        const glue = !before || /[\s(]$/.test(before) || /^[),;]$/.test(w);
+        const lead = glue ? '' : /^(FROM|WHERE|JOIN|LEFT JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|SET|VALUES)$/.test(w) ? '\n' : ' ';
+        ta.setRangeText(lead + w + (after && !/^[\s),;]/.test(after) ? ' ' : ''), ta.selectionStart, ta.selectionEnd, 'end');
+      } else if (e.target.closest('#undo-word')) {
+        ta.value = ta.value.replace(/\s*(?:'[^']*'|[\w.]+\([^()]*\)|[\w.]+|[^\s\w])\s*$/, '');
+      } else return;
+      ta.dispatchEvent(new Event('input'));
+    });
 
     document.getElementById('btn-run').addEventListener('click', run);
     document.getElementById('btn-check').addEventListener('click', check);
@@ -1072,7 +1054,7 @@
     toggle('btn-hint', 'hint');
     toggle('btn-solution', 'solution', [t('learn.solution'), t('learn.hideSolution')]);
     document.getElementById('use-solution').addEventListener('click', function () {
-      editor.setValue(lesson.solution);
+      editor.setValue(prettySql(lesson.solution));
       editor.focus();
     });
 
@@ -1087,19 +1069,19 @@
     const quiz = lesson.quiz;
     ctx.body.innerHTML =
       '<div class="wrap read">' +
-        '<section class="card quiz" id="quiz">' +
-          '<p class="card-label">' + ICON.help + esc(t('learn.step.quiz')) + '<span class="xp-tag">+10 XP</span></p>' +
+        '<section class="quiz" id="quiz">' +
+          '<h2>' + esc(t('learn.step.quiz')) + '</h2>' +
           '<p class="muted">' + esc(t('les.quizLead')) + '</p>' +
           '<p class="quiz-q">' + L(quiz.q) + '</p>' +
           '<div class="quiz-options">' + quiz.options.map(function (o, i) {
             const label = typeof o === 'string' ? '<code>' + esc(o) + '</code>' : esc(L(o));
-            return '<button type="button" class="quiz-opt" data-i="' + i + '"><span class="quiz-letter">' + 'ABCD'.charAt(i) + '</span><span class="quiz-label">' + label + '</span><span class="quiz-mark"></span></button>';
+            return '<button type="button" class="quiz-opt" data-i="' + i + '"><span class="quiz-label">' + label + '</span><span class="quiz-mark"></span></button>';
           }).join('') + '</div>' +
           '<div class="quiz-explain" id="quiz-explain" hidden></div>' +
         '</section>' +
         '<div class="step-actions">' +
-          '<a class="btn btn-ghost btn-lg" href="' + ctx.base + 'practice">' + ICON.left + esc(t('les.back')) + '</a>' +
-          '<a class="btn btn-primary btn-lg is-muted" id="to-done" href="' + ctx.base + 'done">' + esc(t('les.toSummary')) + ICON.right + '</a>' +
+          '<a class="btn btn-ghost btn-lg" href="' + ctx.base + 'practice">' + esc(t('les.back')) + '</a>' +
+          '<a class="btn btn-primary btn-lg is-muted" id="to-done" href="' + ctx.base + 'done">' + esc(t('les.toSummary')) + '</a>' +
         '</div>' +
       '</div>';
 
@@ -1149,30 +1131,29 @@
       return '<li class="' + (ok ? 'is-ok' : '') + '"><span class="sum-icon">' + (ok ? ICON.check : ICON.cross) + '</span>' +
         '<span class="sum-label">' + esc(label) + '</span>' +
         (ok ? '<span class="sum-state">' + esc(t('les.done.ok')) + '</span>'
-            : '<a class="link-btn" href="' + href + '">' + esc(hrefLabel) + ICON.right + '</a>') + '</li>';
+            : '<a class="link-btn" href="' + href + '">' + esc(hrefLabel) + '</a>') + '</li>';
     }
 
     ctx.body.innerHTML =
       '<div class="wrap read">' +
-        '<section class="card summary' + (complete ? ' is-complete' : '') + '">' +
-          '<div class="summary-badge">' + (complete ? ICON.trophy : ICON.flag) + '</div>' +
+        '<section class="summary' + (complete ? ' is-complete' : '') + '">' +
+          '<div class="summary-badge">' + K.stitch(lesson.module, complete ? 'is-sewing' : 'is-pale') + '</div>' +
           '<h2>' + esc(complete ? t('les.done.title') : t('les.done.partial')) + '</h2>' +
           '<p class="muted">' + esc(complete ? L(lesson.title) : t('les.done.partialText')) + '</p>' +
-          (xp ? '<p class="summary-xp">' + ICON.star + '+' + xp + ' XP <small>' + esc(t('les.done.xp')) + '</small></p>' : '') +
+          (xp ? '<p class="summary-xp">' + xp + ' ' + esc(t('les.done.xp')) + '</p>' : '') +
           '<ul class="summary-list">' +
             row(solved, t('les.done.task'), ctx.base + 'practice', t('les.done.goTask')) +
             (lesson.quiz ? row(answered, t('les.done.quiz'), ctx.base + 'quiz', t('les.done.goQuiz')) : '') +
           '</ul>' +
           (!next && complete ? '<p class="summary-last">' + esc(t('les.done.last')) + '</p>' : '') +
           '<div class="summary-actions">' +
-            '<a class="btn btn-ghost btn-lg" href="#/#map">' + ICON.home + esc(t('les.done.map')) + '</a>' +
+            '<a class="btn btn-ghost btn-lg" href="#/#map">' + esc(t('les.done.map')) + '</a>' +
             (next
-              ? '<a class="btn btn-primary btn-lg" href="#/learn/' + next.id + '">' + esc(t('learn.next')) + ': ' + esc(L(next.title)) + ICON.right + '</a>'
-              : '<a class="btn btn-primary btn-lg" href="#/profile">' + esc(t('home.toCert')) + ICON.right + '</a>') +
+              ? '<a class="btn btn-primary btn-lg" href="#/learn/' + next.id + '">' + esc(t('learn.next')) + ': ' + esc(L(next.title)) + '</a>'
+              : '<a class="btn btn-primary btn-lg" href="#/profile">' + esc(t('home.toCert')) + '</a>') +
           '</div>' +
         '</section>' +
       '</div>';
-    if (complete) setTimeout(function () { K.confetti(ctx.body.querySelector('.summary-badge')); }, 250);
   }
 
   /* ───────────── view: playground ───────────── */
@@ -1215,25 +1196,24 @@
     setTitle(t('play.title'));
     view().innerHTML =
       '<div class="wrap-wide page">' +
-        pageHead(ICON.terminal, t('play.title'), t('play.lead')) +
+        pageHead(t('play.title'), t('play.lead')) +
         '<div class="play-grid">' +
           '<aside class="card play-side">' +
-            '<p class="card-label">' + ICON.database + esc(t('play.tables')) + '</p>' +
+            '<p class="card-label">' + esc(t('play.tables')) + '</p>' +
             '<p class="side-hint">' + esc(t('play.tablesHint')) + '</p>' +
             '<div class="tables" id="tables"></div>' +
-            '<p class="card-label is-spaced">' + ICON.replay + esc(t('play.history')) + '</p>' +
+            '<p class="card-label is-spaced">' + esc(t('play.history')) + '</p>' +
             '<ol class="history" id="history"></ol>' +
           '</aside>' +
           '<div class="work">' +
             '<section class="ide">' +
               '<div class="ide-bar">' +
-                '<span class="ide-title"><span class="dots"><i></i><i></i><i></i></span>playground.sql</span>' +
+                '<span class="ide-title">' + esc(t('les.editorTitle')) + '</span>' +
                 '<button type="button" class="ide-reset" id="btn-resetdb">' + ICON.reset + '<span>' + esc(t('ed.resetDb')) + '</span></button>' +
               '</div>' +
               '<div class="editor-host is-tall" id="editor"></div>' +
               '<div class="ide-actions">' +
-                '<span class="ide-keys">' + esc(t('ed.run')) + ': Ctrl + Enter</span>' +
-                '<button type="button" class="btn btn-success" id="btn-run">' + ICON.play + esc(t('ed.run')) + '</button>' +
+                '<button type="button" class="btn btn-primary" id="btn-run">' + ICON.play + esc(t('ed.run')) + '</button>' +
               '</div>' +
             '</section>' +
             '<div class="feedback is-info" id="feedback" hidden></div>' +
@@ -1290,10 +1270,10 @@
           '<ul class="cols">' + info.columns.map(function (c) {
             return '<li><button type="button" class="col-btn" data-insert="' + esc(c.name) + '">' +
               '<span class="col-name">' + (c.pk ? '<span class="col-key" title="PRIMARY KEY">' + ICON.key + '</span>' : '') + esc(c.name) + '</span>' +
-              '<span class="col-type">' + esc(c.type.toLowerCase()) + '</span></button></li>';
+              '<span class="col-type">' + esc(L(K.COLUMN_DOCS[c.name]) || c.type.toLowerCase()) + '</span></button></li>';
           }).join('') +
           '</ul>' +
-          '<button type="button" class="btn btn-soft btn-sm tbl-preview" data-preview="' + esc(name) + '">' + ICON.play + 'SELECT * FROM ' + esc(name) + '</button>' +
+          '<button type="button" class="btn btn-soft btn-sm tbl-preview" data-preview="' + esc(name) + '">' + esc(t('learn.showTable')) + '</button>' +
         '</details>';
       }).join('');
     }
@@ -1372,17 +1352,17 @@
     const cards = tables.map(function (tb, ti) {
       const doc = K.TABLE_DOCS[tb.name];
       return '<article class="card schema-card" id="tbl-' + esc(tb.name) + '" data-m="' + (ti % 5 + 1) + '">' +
-        '<header><span class="schema-icon">' + ICON.table + '</span><h2>' + esc(tb.name) + '</h2><span class="tbl-count">' + esc(rows(tb.count)) + '</span></header>' +
+        '<header><h2>' + esc(tb.name) + '</h2><span class="tbl-count">' + esc(rows(tb.count)) + '</span></header>' +
         (doc ? '<p class="schema-doc">' + esc(L(doc)) + '</p>' : '') +
         '<ul class="schema-cols">' +
         tb.columns.map(function (c) {
           let tag = '';
-          if (c.pk) tag = '<span class="tag tag-pk">' + ICON.key + 'PK</span>';
+          if (c.pk) tag = '<span class="tag tag-pk">' + esc(t('schema.pk')) + '</span>';
           if (c.fk) {
             relations.push({ from: tb.name + '.' + c.name, to: c.fk.table + '.' + c.fk.column });
-            tag = '<a class="tag tag-fk" href="#/schema" data-jump="' + esc(c.fk.table) + '">→ ' + esc(c.fk.table) + '</a>';
+            tag = '<a class="tag tag-fk" href="#/schema" data-jump="' + esc(c.fk.table) + '">' + esc(c.fk.table) + '</a>';
           }
-          return '<li><span class="col-name">' + esc(c.name) + '</span><span class="col-type">' + esc(c.type) + (c.notnull || c.pk ? '' : ' · NULL') + '</span>' + tag + '</li>';
+          return '<li><span class="col-name">' + esc(c.name) + '</span><span class="col-type">' + esc(L(K.COLUMN_DOCS[c.name])) + '</span>' + tag + '</li>';
         }).join('') +
         '</ul>' +
         '<footer><button type="button" class="btn btn-soft btn-sm" data-open="' + esc(tb.name) + '">' + ICON.play + esc(t('schema.open')) + '</button></footer>' +
@@ -1391,12 +1371,12 @@
 
     view().innerHTML =
       '<div class="wrap page">' +
-        pageHead(ICON.database, t('schema.title'), t('schema.lead')) +
+        pageHead(t('schema.title'), t('schema.lead')) +
         '<div class="schema-grid">' + cards + '</div>' +
         '<section class="card relations">' +
-          '<p class="card-label">' + ICON.key + esc(t('schema.relations')) + '</p>' +
+          '<p class="card-label">' + esc(t('schema.relations')) + '</p>' +
           '<ul>' + relations.map(function (r) {
-            return '<li><code>' + esc(r.from) + '</code><span class="rel-arrow">' + ICON.right + '</span><code>' + esc(r.to) + '</code></li>';
+            return '<li><code>' + esc(r.from) + '</code><span class="rel-arrow">=</span><code>' + esc(r.to) + '</code></li>';
           }).join('') + '</ul>' +
         '</section>' +
       '</div>';
@@ -1434,13 +1414,13 @@
     let sections = '';
     K.CHEATSHEET.forEach(function (sec) {
       const mi = moduleIndex(sec.module);
-      sections += '<section class="cheat-section" data-m="' + (mi + 1) + '"><h2 class="cheat-head"><span class="module-n">' + (mi + 1) + '</span>' + esc(L(K.MODULES[mi].title)) + '</h2><div class="cheat-grid">';
+      sections += '<section class="cheat-section" data-m="' + (mi + 1) + '"><h2 class="cheat-head">' + esc(L(K.MODULES[mi].title)) + '</h2><div class="cheat-grid">';
       sec.items.forEach(function (it, ii) {
         const li = K.LESSONS.findIndex(function (l) { return l.id === it.lesson; });
         sections += '<article class="card cheat-card">' +
           '<p class="cheat-desc">' + esc(L(it.d)) + '</p>' +
           '<button type="button" class="cheat-code" data-sql="' + mi + ':' + ii + '" title="' + esc(t('schema.open')) + '"><pre class="code">' + K.highlight(it.sql) + '</pre><span class="cheat-run">' + ICON.play + '</span></button>' +
-          '<footer><a href="#/learn/' + it.lesson + '" class="link-btn">' + ICON.book + esc(t('cheat.lesson')) + ' ' + (li + 1) + ' · ' + esc(L(K.LESSONS[li].title)) + '</a></footer>' +
+          '<footer><a href="#/learn/' + it.lesson + '" class="link-btn">' + (li + 1) + '. ' + esc(L(K.LESSONS[li].title)) + '</a></footer>' +
         '</article>';
       });
       sections += '</div></section>';
@@ -1448,14 +1428,14 @@
 
     view().innerHTML =
       '<div class="wrap page">' +
-        pageHead(ICON.sheet, t('cheat.title'), t('cheat.lead')) +
+        pageHead(t('cheat.title'), t('cheat.lead')) +
         '<section class="card order-box">' +
-          '<p class="card-label">' + ICON.list + esc(t('cheat.order')) + '</p>' +
+          '<p class="card-label">' + esc(t('cheat.order')) + '</p>' +
           '<div class="order-rows">' +
             '<div><p class="order-label">' + esc(t('cheat.write')) + '</p>' + chain(write) + '</div>' +
             '<div><p class="order-label">' + esc(t('cheat.exec')) + '</p>' + chain(exec) + '</div>' +
           '</div>' +
-          '<p class="order-note">' + ICON.bulb + esc(t('cheat.orderNote')) + '</p>' +
+          '<p class="order-note">' + esc(t('cheat.orderNote')) + '</p>' +
         '</section>' +
         sections +
       '</div>';
@@ -1498,10 +1478,7 @@
     '</div>';
   }
 
-  function brandMark() {
-    return '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" class="bm-bg"/>' +
-      '<rect x="7" y="8" width="18" height="4" rx="2" class="bm-a"/><rect x="7" y="14" width="18" height="4" rx="2" class="bm-b"/><rect x="7" y="20" width="11" height="4" rx="2" class="bm-c"/></svg>';
-  }
+  function brandMark() { return K.stitchMark(); }
 
   function renderProfile() {
     setTitle(t('profile.title'));
@@ -1521,13 +1498,13 @@
 
     view().innerHTML =
       '<div class="wrap page">' +
-        pageHead(ICON.trophy, t('profile.title'), t('profile.lead')) +
+        pageHead(t('profile.title'), t('profile.lead')) +
 
         '<section class="level-card">' +
           '<div class="level-big"><span class="level-badge is-big">' + (lv.index + 1) + '</span>' +
             '<div><p class="level-kicker">' + esc(t('level.label', { n: lv.index + 1 })) + '</p><p class="level-title">' + esc(levelName(lv.index)) + '</p></div></div>' +
           '<div class="level-meter">' +
-            '<div class="level-meter-top"><b>' + lv.xp + ' XP</b><span>' + esc(lv.to ? t('level.next', { n: lv.toNext }) : t('level.max')) + '</span></div>' +
+            '<div class="level-meter-top"><b>' + esc(t('xp.points', { n: lv.xp })) + '</b><span>' + esc(lv.to ? t('level.next', { n: lv.toNext }) : t('level.max')) + '</span></div>' +
             '<div class="bar is-big"><span style="width:' + (lv.pct * 100).toFixed(1) + '%"></span></div>' +
             '<ol class="level-steps">' + [0, 1, 2, 3, 4].map(function (i) {
               return '<li class="' + (i <= lv.index ? 'is-reached' : '') + '"><span>' + (i + 1) + '</span>' + esc(levelName(i)) + '</li>';
